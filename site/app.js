@@ -1,5 +1,6 @@
 import { PROVIDERS, listModels, chat, classifyError } from './providers.js';
 import { ask } from './router.js';
+import { migrate, upsertMessage, removeConv, groupByDay } from './conversations.js';
 
 const $ = id => document.getElementById(id);
 const ORDER = ['groq', 'gemini', 'openrouter'];
@@ -16,7 +17,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMo
 
 const state = {
   settings: store.get('settings', {}),
-  history: store.get('history', []),
+  convs: store.get('convs', null),
+  currentId: store.get('current', null),
   blocked: store.get('blocked', {}),
   models: store.get('models', { at: 0, ranked: {}, errors: {} }),
   usage: store.get('usage', { day: today(), counts: {} }),
@@ -24,8 +26,23 @@ const state = {
 };
 for (const p of ORDER) state.settings[p] = { key: '', enabled: true, model: 'auto', ...state.settings[p] };
 if (state.usage.day !== today()) state.usage = { day: today(), counts: {} };
+if (!Array.isArray(state.convs)) {               // 예전 버전 기록 옮기기
+  state.convs = migrate(store.get('history', []), Date.now());
+  state.currentId = state.convs[0]?.id || null;
+  store.set('history', []);
+}
+const current = () => state.convs.find(c => c.id === state.currentId);
+Object.defineProperty(state, 'history', { get: () => current()?.messages || [] });
+function addMessage(msg, id) {
+  const r = upsertMessage(state.convs, id, msg, Date.now());
+  state.convs = r.convs;
+  return r.id;
+}
 
-const save = () => { for (const k of ['settings', 'history', 'blocked', 'models', 'usage']) store.set(k, state[k]); };
+const save = () => {
+  for (const k of ['settings', 'convs', 'blocked', 'models', 'usage']) store.set(k, state[k]);
+  store.set('current', state.currentId);
+};
 
 // ---- 텍스트 렌더링 (항상 이스케이프 후 최소한의 서식만) ----
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,21 +138,22 @@ async function refreshModels(force, only) {
 async function send(text) {
   if (state.busy || !text.trim()) return;
   state.busy = true; $('send').disabled = true;
-  state.history.push({ role: 'user', content: text.trim() });
-  renderLog('답할 AI를 고르는 중…'); save();
+  const convId = state.currentId = addMessage({ role: 'user', content: text.trim() }, state.currentId);
+  const here = () => state.currentId === convId;
+  renderLog('답할 AI를 고르는 중…'); renderSide(); save();
   try {
     await refreshModels(false);
-    const messages = state.history.filter(m => m.role === 'user' || m.role === 'assistant').slice(-HISTORY_SENT)
+    const messages = state.convs.find(c => c.id === convId).messages.filter(m => m.role === 'user' || m.role === 'assistant').slice(-HISTORY_SENT)
       .map(({ role, content }) => ({ role, content }));
     const r = await ask(messages, {
       ranked: state.models.ranked, settings: state.settings, blocked: state.blocked, now: Date.now,
       chat: (p, k, m, msgs) => chat(p, k, m, msgs),
       classify: e => classifyError(e.status, e.body),
-      onTry: it => renderLog(`${PROVIDERS[it.provider].label} · ${shortModel(it.model)} 에게 묻는 중…`),
+      onTry: it => here() && renderLog(`${PROVIDERS[it.provider].label} · ${shortModel(it.model)} 에게 묻는 중…`),
     });
     state.usage.counts[r.provider] = (state.usage.counts[r.provider] || 0) + 1;
     for (const n of r.notes) state.models.errors[n.provider] = '키가 올바르지 않아요. 다시 확인해 주세요';
-    state.history.push({ role: 'assistant', content: r.text, provider: r.provider, model: r.model });
+    addMessage({ role: 'assistant', content: r.text, provider: r.provider, model: r.model }, convId);
   } catch (e) {
     for (const n of e.notes || []) state.models.errors[n.provider] = '키가 올바르지 않아요. 다시 확인해 주세요';
     const msg = e.code === 'none'
@@ -143,13 +161,26 @@ async function send(text) {
       : e.code === 'exhausted'
         ? '지금은 모든 무료 모델이 막혔어요 (한도 소진이나 오류). 잠시 후 다시 시도하거나, 급하면 Claude를 쓰세요.'
         : '알 수 없는 오류가 났어요: ' + (e.message || e);
-    state.history.push({ role: 'error', content: msg });
+    addMessage({ role: 'error', content: msg }, convId);
     if (e.code === 'none') openSettings();
   } finally {
     state.busy = false; $('send').disabled = false;
-    save(); renderLog(); renderUsage();
+    save(); if (here()) renderLog(); renderSide(); renderUsage();
   }
 }
+
+// ---- 대화 목록 ----
+function renderSide() {
+  const groups = groupByDay(state.convs, Date.now());
+  $('convList').innerHTML = groups.length ? groups.map(g => `<div class="conv-group">${g.label}</div>` + g.items.map(c =>
+    `<div class="conv${c.id === state.currentId ? ' active' : ''}">
+      <button type="button" class="open" data-open="${esc(c.id)}" title="${esc(c.title)}">${esc(c.title)}</button>
+      <button type="button" class="del" data-del="${esc(c.id)}" aria-label="삭제: ${esc(c.title)}">삭제</button></div>`).join('')).join('')
+    : '<p class="conv-empty">아직 대화가 없어요</p>';
+}
+function openSide() { $('side').classList.add('open'); $('scrim').hidden = false; }
+function closeSide() { $('side').classList.remove('open'); $('scrim').hidden = true; }
+function selectConv(id) { state.currentId = id; save(); renderLog(); renderSide(); closeSide(); }
 
 // ---- 설정 창 ----
 function openSettings() { renderSettings(); $('settings').hidden = false; }
@@ -167,11 +198,34 @@ function closeSettings() { $('settings').hidden = true; renderUsage(); }
     }
   });
   $('input').addEventListener('input', e => { e.target.style.height = ''; e.target.style.height = e.target.scrollHeight + 'px'; });
-  $('newChat').addEventListener('click', () => { state.history = []; save(); renderLog(); });
+  $('newChat').addEventListener('click', () => { selectConv(null); $('input').focus(); });
+  $('openSide').addEventListener('click', openSide);
+  $('closeSide').addEventListener('click', closeSide);
+  $('scrim').addEventListener('click', closeSide);
+  let pendingDel = null, delTimer = 0;
+  $('convList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.open) return selectConv(b.dataset.open);
+    const id = b.dataset.del; if (!id) return;
+    if (pendingDel !== id) {                     // 첫 번째 누름: 확인 요청
+      renderSide(); pendingDel = id; clearTimeout(delTimer);
+      const btn = $('convList').querySelector(`[data-del="${CSS.escape(id)}"]`);
+      btn.textContent = '정말 삭제'; btn.classList.add('confirm');
+      delTimer = setTimeout(() => { pendingDel = null; renderSide(); }, 3000);
+      return;
+    }
+    pendingDel = null; clearTimeout(delTimer);
+    state.convs = removeConv(state.convs, id);
+    if (state.currentId === id) state.currentId = null;
+    save(); renderLog(); renderSide();
+  });
   $('openSettings').addEventListener('click', openSettings);
   $('closeSettings').addEventListener('click', closeSettings);
   $('settings').addEventListener('click', e => { if (e.target === $('settings')) closeSettings(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('settings').hidden) closeSettings(); else closeSide();
+  });
   $('providerCards').addEventListener('change', async e => {
     const card = e.target.closest('[data-p]'); if (!card) return;
     const p = card.dataset.p, f = e.target.dataset.f;
@@ -194,7 +248,7 @@ function closeSettings() { $('settings').hidden = true; renderUsage(); }
   const now = Date.now();
   for (const k of Object.keys(state.blocked)) if (state.blocked[k] <= now) delete state.blocked[k];
   save();
-  renderUsage(); renderLog();
+  renderUsage(); renderLog(); renderSide();
   if (!ORDER.some(p => state.settings[p].key)) openSettings();
   else refreshModels(false);
 }

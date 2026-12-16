@@ -11,6 +11,7 @@ Groq, Google Gemini, OpenRouter의 무료 한도를 묶어서, 쓸만한 모델�
 - **자동 전환**: 한도 초과나 오류가 나면 Groq → Gemini → OpenRouter → Gemini Pro 순으로 넘어가요. 막힌 모델은 그날 건너뛰어요.
 - **키는 내 기기에만**: API 키는 브라우저(localStorage)에만 저장돼요. 해당 AI 회사 외에는 어디로도 보내지 않아요. 서버가 없어요.
 - 답변마다 답한 모델을 표시하고, 오늘 사용 횟수도 보여줘요.
+- **대화 목록**: 컴퓨터에서는 왼쪽에, 휴대폰에서는 ☰ 메뉴에 지난 대화가 오늘/어제/이전으로 정리돼요. 기록은 각 기기에만 저장돼요.
 
 ## 무료 키 받기
 | 회사 | 발급 주소 | 참고 |
@@ -37,6 +38,7 @@ npm test
 - `site/rank.js`: 모델 목록 필터링·정렬
 - `site/providers.js`: 각 회사 API 호출, 오류 분류
 - `site/router.js`: 시도 순서와 자동 전환
+- `site/conversations.js`: 대화 목록 저장·정리
 - `site/app.js`: 화면, 설정, 저장
 
 ## 주의
