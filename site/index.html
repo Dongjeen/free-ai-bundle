@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>무료 AI 묶음</title>
+<meta name="description" content="무료 AI API 여러 개를 묶어, 쓸만한 모델을 자동으로 골라 답하는 채팅">
+<meta name="theme-color" content="#111111">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>무료 AI 묶음</h1>
+  <div class="actions">
+    <button id="newChat" type="button">새 대화</button>
+    <button id="openSettings" type="button" class="primary">설정</button>
+  </div>
+</header>
+<div id="usage" class="usage" aria-live="polite"></div>
+
+<main id="log" class="log" aria-live="polite"></main>
+
+<form id="composer" class="composer">
+  <textarea id="input" rows="1" placeholder="간단한 질문을 입력하세요" aria-label="질문"></textarea>
+  <button id="send" type="submit" class="primary">보내기</button>
+</form>
+
+<div id="settings" class="sheet" hidden>
+  <div class="sheet-body" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">설정</h2>
+      <button id="closeSettings" type="button">닫기</button>
+    </div>
+    <p class="hint">무료 API 키를 넣으면 순서대로 써요: <b>Groq → Gemini → OpenRouter</b>. 키는 이 기기 브라우저에만 저장되고, 해당 회사 외에는 어디로도 보내지 않아요. 휴대폰과 컴퓨터에 각각 한 번씩 넣어주세요.</p>
+    <div id="providerCards"></div>
+    <div class="sheet-foot">
+      <button id="refreshModels" type="button">모델 목록 새로고침</button>
+      <button id="clearBlocks" type="button">막힌 모델 초기화</button>
+    </div>
+    <details class="guide">
+      <summary>무료 키 받는 법</summary>
+      <ol>
+        <li><b>Groq</b>: console.groq.com 가입 → API Keys → Create API Key</li>
+        <li><b>Gemini</b>: aistudio.google.com 에서 구글 계정 로그인 → Get API key → Create API key</li>
+        <li><b>OpenRouter</b>: openrouter.ai 가입 → Keys → Create Key (결제 정보 없이 무료 모델 사용 가능)</li>
+      </ol>
+      <p>키 하나만 있어도 동작해요. 많을수록 한도가 막혔을 때 넘어갈 곳이 많아져요.</p>
+    </details>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
