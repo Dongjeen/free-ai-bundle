@@ -72,9 +72,8 @@ function renderLog(pendingText) {
   const log = $('log');
   if (!state.history.length && !pendingText) {
     log.innerHTML = `<div class="empty"><h2>간단한 질문은 여기서</h2>
-      <p>무료 AI를 차례로 시도해서, 막히면 다음 곳이 대신 답해요.</p>
-      <div class="flow"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>답변</span></div>
-      <p>어려운 작업은 Claude에게 맡기세요.</p></div>`;
+      <p>무료 AI가 순서대로 답해요.</p>
+      <div class="flow"><span>Groq</span><span>Gemini</span><span>OpenRouter</span><span>답변</span></div></div>`;
     return;
   }
   log.innerHTML = state.history.map((m, i) => {
